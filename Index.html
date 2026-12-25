@@ -1,0 +1,701 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>學習發展聖誕樹</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/p5.js/1.9.4/p5.min.js"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;500;700&display=swap" rel="stylesheet" />
+  <style>
+    * {
+      box-sizing: border-box;
+      -webkit-tap-highlight-color: transparent;
+    }
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background: radial-gradient(circle at 50% 20%, #162846 0%, #091120 65%, #050912 100%);
+      font-family: 'Noto Sans TC', -apple-system, BlinkMacSystemFont, sans-serif;
+      color: #f8fafc;
+      user-select: none;
+    }
+    #canvas-container {
+      position: fixed;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      z-index: 1;
+      touch-action: none;
+    }
+    canvas {
+      display: block;
+      width: 100% !important;
+      height: 100% !important;
+    }
+    .glass-panel {
+      background: rgba(15, 23, 42, 0.72);
+      backdrop-filter: blur(14px);
+      -webkit-backdrop-filter: blur(14px);
+      border: 1px solid rgba(255, 255, 255, 0.14);
+      box-shadow: 0 12px 32px rgba(0, 0, 0, 0.35);
+    }
+    .wish-btn-gradient {
+      background: linear-gradient(135deg, #f59e0b 0%, #ef4444 55%, #ec4899 100%);
+      box-shadow: 0 10px 28px rgba(239, 68, 68, 0.38);
+    }
+    .wish-btn-gradient:active {
+      transform: scale(0.97);
+    }
+    .custom-scroll::-webkit-scrollbar {
+      width: 6px;
+    }
+    .custom-scroll::-webkit-scrollbar-track {
+      background: rgba(255, 255, 255, 0.04);
+      border-radius: 999px;
+    }
+    .custom-scroll::-webkit-scrollbar-thumb {
+      background: rgba(255, 255, 255, 0.22);
+      border-radius: 999px;
+    }
+  </style>
+</head>
+<body>
+  <!-- 3D 聖誕樹畫布容器 -->
+  <div id="canvas-container"></div>
+
+  <!-- 頂部狀態列 -->
+  <header class="fixed top-0 left-0 right-0 z-20 p-3 sm:p-5 flex items-start justify-between gap-2 pointer-events-none">
+    <div class="glass-panel rounded-2xl px-3.5 py-2.5 sm:px-4 sm:py-3 pointer-events-auto">
+      <div class="flex items-center gap-2">
+        <span class="text-lg sm:text-xl">🎄</span>
+        <h1 class="text-sm sm:text-lg font-bold tracking-wide text-amber-300">學習發展聖誕樹</h1>
+      </div>
+      <div class="mt-1 flex items-center gap-2 text-xs sm:text-sm text-slate-200">
+        <span>已掛上 <strong id="wish-count" class="text-amber-300 font-bold">0</strong> 個願望</span>
+        <span id="sync-dot" title="資料庫連線狀態" class="inline-block w-2.5 h-2.5 rounded-full bg-amber-400 animate-pulse"></span>
+        <span id="sync-label" class="text-[11px] text-slate-400">連線中</span>
+      </div>
+    </div>
+
+    <button
+      id="open-wall-btn"
+      type="button"
+      class="glass-panel hover:bg-slate-800/85 active:scale-95 transition rounded-2xl px-3.5 py-2.5 sm:px-4 sm:py-3 text-xs sm:text-sm font-medium text-amber-100 flex items-center gap-2 pointer-events-auto"
+    >
+      <span>📜</span>
+      <span>願望牆</span>
+    </button>
+  </header>
+
+  <!-- 底部操作列 -->
+  <footer class="fixed bottom-0 left-0 right-0 z-20 p-4 sm:p-6 flex items-center justify-center pointer-events-none">
+    <div class="flex items-center gap-3 pointer-events-auto">
+      <button
+        id="open-wish-modal-btn"
+        type="button"
+        class="wish-btn-gradient hover:brightness-105 transition text-white font-bold text-sm sm:text-base px-6 py-3.5 sm:px-8 sm:py-4 rounded-full flex items-center gap-2.5"
+      >
+        <span>✨</span>
+        <span>掛上我的願望</span>
+      </button>
+
+      <button
+        id="reset-view-btn"
+        type="button"
+        title="重置視角"
+        aria-label="重置視角"
+        class="glass-panel hover:bg-slate-800/85 active:scale-95 transition w-12 h-12 sm:w-13 sm:h-13 rounded-full flex items-center justify-center text-slate-100 text-lg"
+      >
+        ↺
+      </button>
+    </div>
+  </footer>
+
+  <!-- 掛上願望 Modal -->
+  <div id="wish-modal" class="fixed inset-0 z-30 hidden items-center justify-center p-4 bg-black/65 backdrop-blur-sm">
+    <div class="glass-panel w-full max-w-md rounded-3xl p-5 sm:p-6 relative">
+      <div class="flex items-center justify-between mb-4">
+        <h2 class="text-lg sm:text-xl font-bold text-amber-300 flex items-center gap-2">
+          <span>✨</span>
+          <span>掛上你的聖誕願望</span>
+        </h2>
+        <button id="close-wish-modal-btn" type="button" class="w-8 h-8 rounded-full bg-white/10 hover:bg-white/20 flex items-center justify-center text-slate-200">
+          ✕
+        </button>
+      </div>
+
+      <form id="wish-form" class="space-y-4">
+        <div>
+          <label for="wish-nickname" class="block text-xs sm:text-sm text-slate-300 mb-1.5">暱稱（可填英文名或小名，不填則顯示「暖心夥伴」）</label>
+          <input
+            id="wish-nickname"
+            type="text"
+            maxlength="20"
+            placeholder="例如：Momo、小星星"
+            class="w-full rounded-xl bg-slate-900/80 border border-white/15 px-3.5 py-2.5 text-sm text-white placeholder-slate-500 focus:outline-none focus:border-amber-400"
+          />
+        </div>
+
+        <div>
+          <label class="block text-xs sm:text-sm text-slate-300 mb-1.5">選擇飾品顏色</label>
+          <div id="color-picker" class="flex items-center gap-3">
+            <button type="button" data-color="#facc15" class="color-swatch w-8 h-8 rounded-full ring-2 ring-white scale-110 transition" style="background:#facc15;" aria-label="金黃色"></button>
+            <button type="button" data-color="#f87171" class="color-swatch w-8 h-8 rounded-full opacity-75 hover:opacity-100 transition" style="background:#f87171;" aria-label="聖誕紅"></button>
+            <button type="button" data-color="#38bdf8" class="color-swatch w-8 h-8 rounded-full opacity-75 hover:opacity-100 transition" style="background:#38bdf8;" aria-label="冰雪藍"></button>
+            <button type="button" data-color="#c084fc" class="color-swatch w-8 h-8 rounded-full opacity-75 hover:opacity-100 transition" style="background:#c084fc;" aria-label="夢幻紫"></button>
+            <button type="button" data-color="#4ade80" class="color-swatch w-8 h-8 rounded-full opacity-75 hover:opacity-100 transition" style="background:#4ade80;" aria-label="松葉綠"></button>
+          </div>
+        </div>
+
+        <div>
+          <label for="wish-text" class="block text-xs sm:text-sm text-slate-300 mb-1.5">你的祝福或願望（限 80 字）</label>
+          <textarea
+            id="wish-text"
+            rows="3"
+            maxlength="80"
+            required
+            placeholder="祝大家新的一年學習突破、天天開心、願望成真！"
+            class="w-full rounded-xl bg-slate-900/80 border border-white/15 px-3.5 py-2.5 text-sm text-white placeholder-slate-500 focus:outline-none focus:border-amber-400 resize-none"
+          ></textarea>
+          <div class="mt-1 flex items-center justify-between text-[11px] text-slate-400">
+            <span>請勿填寫個資或機密資訊</span>
+            <span id="char-counter">0 / 80</span>
+          </div>
+        </div>
+
+        <button
+          id="submit-wish-btn"
+          type="submit"
+          class="wish-btn-gradient w-full py-3 rounded-xl font-bold text-white text-sm sm:text-base flex items-center justify-center gap-2 disabled:opacity-50"
+        >
+          <span>🎄</span>
+          <span>掛上聖誕樹</span>
+        </button>
+      </form>
+    </div>
+  </div>
+
+  <!-- 願望牆 Modal -->
+  <div id="wall-modal" class="fixed inset-0 z-30 hidden items-center justify-center p-4 bg-black/65 backdrop-blur-sm">
+    <div class="glass-panel w-full max-w-lg max-h-[82vh] rounded-3xl p-5 sm:p-6 flex flex-col">
+      <div class="flex items-center justify-between mb-3">
+        <h2 class="text-lg sm:text-xl font-bold text-amber-300 flex items-center gap-2">
+          <span>📜</span>
+          <span>部門願望牆</span>
+        </h2>
+        <button id="close-wall-modal-btn" type="button" class="w-8 h-8 rounded-full bg-white/10 hover:bg-white/20 flex items-center justify-center text-slate-200">
+          ✕
+        </button>
+      </div>
+
+      <div id="wish-list" class="custom-scroll flex-1 overflow-y-auto space-y-2.5 pr-1">
+        <p class="text-center text-slate-400 text-sm py-8">載入願望中...</p>
+      </div>
+    </div>
+  </div>
+
+  <!-- 提示訊息 Toast -->
+  <div id="toast" class="fixed top-20 left-1/2 -translate-x-1/2 z-40 hidden glass-panel px-4 py-2.5 rounded-full text-xs sm:text-sm text-amber-200 font-medium"></div>
+
+  <!-- Firebase 與即時同步邏輯 -->
+  <script type="module">
+    import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
+    import { getAuth, signInAnonymously, signInWithCustomToken } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
+    import {
+      getFirestore,
+      collection,
+      addDoc,
+      onSnapshot,
+      serverTimestamp
+    } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
+
+    // 你的 Firebase 專案設定
+    const firebaseConfig = {
+      apiKey: "AIzaSyBFfVMOZ23aic9t_CHX_itC1QqKSlofIOI",
+      authDomain: "ld-christmas-tree.firebaseapp.com",
+      projectId: "ld-christmas-tree",
+      storageBucket: "ld-christmas-tree.firebasestorage.app",
+      messagingSenderId: "435592185404",
+      appId: "1:435592185404:web:4135874efdbf58c196e539",
+      measurementId: "G-ZE10NLLKV9"
+    };
+
+    const appId = typeof __app_id !== "undefined" ? __app_id : "ld-christmas-tree";
+    const app = initializeApp(firebaseConfig);
+    const auth = getAuth(app);
+    const db = getFirestore(app);
+
+    // 共享狀態（供 p5.js 3D 畫布與 UI 互動）
+    window.APP_STATE = {
+      wishes: [],
+      resetViewFlag: false,
+      selectedWish: null
+    };
+
+    let selectedColor = "#facc15";
+    let currentUser = null;
+
+    // DOM 元素參照
+    const wishCountEl = document.getElementById("wish-count");
+    const syncDotEl = document.getElementById("sync-dot");
+    const syncLabelEl = document.getElementById("sync-label");
+    const wishModal = document.getElementById("wish-modal");
+    const wallModal = document.getElementById("wall-modal");
+    const wishForm = document.getElementById("wish-form");
+    const nicknameInput = document.getElementById("wish-nickname");
+    const wishTextInput = document.getElementById("wish-text");
+    const charCounterEl = document.getElementById("char-counter");
+    const submitWishBtn = document.getElementById("submit-wish-btn");
+    const wishListEl = document.getElementById("wish-list");
+    const toastEl = document.getElementById("toast");
+
+    function showToast(msg) {
+      toastEl.textContent = msg;
+      toastEl.classList.remove("hidden");
+      clearTimeout(showToast._timer);
+      showToast._timer = setTimeout(() => {
+        toastEl.classList.add("hidden");
+      }, 2600);
+    }
+
+    function setSyncStatus(status) {
+      if (status === "online") {
+        syncDotEl.className = "inline-block w-2.5 h-2.5 rounded-full bg-emerald-400";
+        syncLabelEl.textContent = "即時同步中";
+      } else if (status === "error") {
+        syncDotEl.className = "inline-block w-2.5 h-2.5 rounded-full bg-rose-500";
+        syncLabelEl.textContent = "連線異常";
+      } else {
+        syncDotEl.className = "inline-block w-2.5 h-2.5 rounded-full bg-amber-400 animate-pulse";
+        syncLabelEl.textContent = "連線中";
+      }
+    }
+
+    // 渲染願望牆列表與計數
+    function renderWishes(wishes) {
+      wishCountEl.textContent = wishes.length;
+      if (!wishes.length) {
+        wishListEl.innerHTML = `
+          <div class="text-center py-10 text-slate-400 text-sm">
+            🎄 還沒有人掛上願望，快成為第一位點亮聖誕樹的夥伴吧！
+          </div>
+        `;
+        return;
+      }
+
+      // 依建立時間由新到舊排序（記憶體排序，避免複合索引需求）
+      const sorted = [...wishes].sort((a, b) => (b.createdAtMs || 0) - (a.createdAtMs || 0));
+
+      wishListEl.innerHTML = sorted.map((w) => {
+        const safeName = escapeHtml(w.nickname || "暖心夥伴");
+        const safeText = escapeHtml(w.text || "");
+        const dotColor = /^#[0-9a-fA-F]{6}$/.test(w.color || "") ? w.color : "#facc15";
+        return `
+          <div class="rounded-2xl bg-slate-900/75 border border-white/10 p-3.5 flex items-start gap-3">
+            <span class="mt-1 w-3.5 h-3.5 rounded-full shrink-0" style="background:${dotColor}; box-shadow:0 0 10px ${dotColor};"></span>
+            <div class="min-w-0 flex-1">
+              <div class="text-xs font-bold text-amber-200">${safeName}</div>
+              <p class="mt-1 text-sm text-slate-100 break-words leading-relaxed">${safeText}</p>
+            </div>
+          </div>
+        `;
+      }).join("");
+    }
+
+    function escapeHtml(str) {
+      return String(str)
+        .replace(/&/g, "&amp;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;")
+        .replace(/"/g, "&quot;")
+        .replace(/'/g, "&#39;");
+    }
+
+    // 產生穩定的 3D 聖誕樹掛飾座標（依文件 ID 決定位置）
+    function computeOrnamentPosition(docId, index) {
+      let hash = 0;
+      for (let i = 0; i < docId.length; i++) {
+        hash = ((hash << 5) - hash) + docId.charCodeAt(i);
+        hash |= 0;
+      }
+      const normA = Math.abs(Math.sin(hash * 12.9898 + index * 4.1414)) % 1;
+      const normB = Math.abs(Math.cos(hash * 78.233 + index * 1.618)) % 1;
+
+      // 樹高範圍：從樹底 (-130) 到接近樹頂 (120)
+      const t = 0.08 + normA * 0.84;
+      const y = 135 - t * 255;
+      const maxRadiusAtY = Math.max(14, (1 - t * 0.88) * 118);
+      const radius = maxRadiusAtY * (0.86 + normB * 0.16);
+      const angle = (hash % 360) * (Math.PI / 180) + index * 2.39996;
+
+      return {
+        x: Math.cos(angle) * radius,
+        y: y,
+        z: Math.sin(angle) * radius
+      };
+    }
+
+    // 啟動 Firestore 認證與即時監聽（即使匿名登入未啟用也容錯連線 Firestore）
+    async function initRealtimeWishes() {
+      setSyncStatus("connecting");
+      try {
+        if (typeof __initial_auth_token !== "undefined" && __initial_auth_token) {
+          await signInWithCustomToken(auth, __initial_auth_token);
+        } else {
+          await signInAnonymously(auth);
+        }
+        currentUser = auth.currentUser;
+      } catch (authErr) {
+        console.warn("匿名登入略過，改以公開/測試模式直接連線 Firestore:", authErr);
+        currentUser = { uid: "guest-" + Math.random().toString(36).slice(2, 10) };
+      }
+
+      try {
+        const wishesCol = collection(db, "artifacts", appId, "public", "data", "wishes");
+        onSnapshot(
+          wishesCol,
+          (snapshot) => {
+            setSyncStatus("online");
+            const list = [];
+            let idx = 0;
+            snapshot.forEach((docSnap) => {
+              const data = docSnap.data();
+              const pos = computeOrnamentPosition(docSnap.id, idx++);
+              const createdMs = data.createdAt && typeof data.createdAt.toMillis === "function"
+                ? data.createdAt.toMillis()
+                : (data.clientTimestamp || 0);
+              list.push({
+                id: docSnap.id,
+                nickname: data.nickname || "暖心夥伴",
+                text: data.text || "",
+                color: data.color || "#facc15",
+                createdAtMs: createdMs,
+                ...pos
+              });
+            });
+            window.APP_STATE.wishes = list;
+            renderWishes(list);
+          },
+          (err) => {
+            console.error("Firestore 監聽失敗:", err);
+            setSyncStatus("error");
+          }
+        );
+      } catch (err) {
+        console.error("Firestore 初始化失敗:", err);
+        setSyncStatus("error");
+      }
+    }
+
+    // Modal 與按鈕事件
+    document.getElementById("open-wish-modal-btn").addEventListener("click", () => {
+      wishModal.classList.remove("hidden");
+      wishModal.classList.add("flex");
+      wishTextInput.focus();
+    });
+
+    document.getElementById("close-wish-modal-btn").addEventListener("click", () => {
+      wishModal.classList.add("hidden");
+      wishModal.classList.remove("flex");
+    });
+
+    document.getElementById("open-wall-btn").addEventListener("click", () => {
+      wallModal.classList.remove("hidden");
+      wallModal.classList.add("flex");
+    });
+
+    document.getElementById("close-wall-modal-btn").addEventListener("click", () => {
+      wallModal.classList.add("hidden");
+      wallModal.classList.remove("flex");
+    });
+
+    document.getElementById("reset-view-btn").addEventListener("click", () => {
+      window.APP_STATE.resetViewFlag = true;
+      showToast("已重置聖誕樹視角");
+    });
+
+    wishTextInput.addEventListener("input", () => {
+      charCounterEl.textContent = `${wishTextInput.value.length} / 80`;
+    });
+
+    document.querySelectorAll(".color-swatch").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        selectedColor = btn.getAttribute("data-color");
+        document.querySelectorAll(".color-swatch").forEach((b) => {
+          b.classList.remove("ring-2", "ring-white", "scale-110");
+          b.classList.add("opacity-75");
+        });
+        btn.classList.add("ring-2", "ring-white", "scale-110");
+        btn.classList.remove("opacity-75");
+      });
+    });
+
+    wishForm.addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const text = wishTextInput.value.trim();
+      const nickname = nicknameInput.value.trim() || "暖心夥伴";
+      if (!text) return;
+
+      if (!currentUser) {
+        showToast("正在連線資料庫，請稍後再試一次");
+        return;
+      }
+
+      submitWishBtn.disabled = true;
+      try {
+        const wishesCol = collection(db, "artifacts", appId, "public", "data", "wishes");
+        await addDoc(wishesCol, {
+          nickname,
+          text,
+          color: selectedColor,
+          uid: currentUser.uid,
+          clientTimestamp: Date.now(),
+          createdAt: serverTimestamp()
+        });
+        wishTextInput.value = "";
+        charCounterEl.textContent = "0 / 80";
+        wishModal.classList.add("hidden");
+        wishModal.classList.remove("flex");
+        showToast("✨ 願望已掛上聖誕樹！");
+      } catch (err) {
+        console.error("新增願望失敗:", err);
+        showToast("掛上願望時發生錯誤，請稍後再試");
+      } finally {
+        submitWishBtn.disabled = false;
+      }
+    });
+
+    initRealtimeWishes();
+  </script>
+
+  <!-- p5.js 3D 聖誕樹與雪花繪製 -->
+  <script>
+    let camYaw = 0;
+    let camPitch = -0.12;
+    let camDist = 420;
+    let isDragging = false;
+    let prevPointerX = 0;
+    let prevPointerY = 0;
+    let snowflakes = [];
+    let foliagePoints = [];
+
+    function setup() {
+      const container = document.getElementById("canvas-container");
+      const canvas = createCanvas(container.clientWidth, container.clientHeight, WEBGL);
+      canvas.parent("canvas-container");
+
+      updateCameraDistance();
+      buildTreeFoliage();
+      buildSnowflakes();
+    }
+
+    function windowResized() {
+      const container = document.getElementById("canvas-container");
+      resizeCanvas(container.clientWidth, container.clientHeight);
+      updateCameraDistance();
+    }
+
+    // 手機版預設鏡頭拉遠（1.25），讓整棵樹與頂端星星完整呈現
+    function updateCameraDistance() {
+      const isMobile = windowWidth < 640;
+      camDist = isMobile ? max(width, height) * 1.25 : max(width, height) * 0.62;
+    }
+
+    // 建構螺旋松針點雲與燈串
+    function buildTreeFoliage() {
+      foliagePoints = [];
+      const totalLeaves = 460;
+      for (let i = 0; i < totalLeaves; i++) {
+        const t = i / totalLeaves;
+        const y = 140 - t * 265;
+        const radius = (1 - t * 0.9) * 120 * (0.75 + 0.25 * ((i * 37) % 10) / 10);
+        const angle = i * 2.39996;
+        const greenShade = [
+          color(22, 101 + (i % 45), 52 + (i % 30)),
+          color(21, 128 + (i % 40), 61 + (i % 25)),
+          color(15, 118 + (i % 35), 110 + (i % 25))
+        ][i % 3];
+
+        foliagePoints.push({
+          x: cos(angle) * radius,
+          y: y,
+          z: sin(angle) * radius,
+          size: 7 + (i % 5) * 2.2,
+          col: greenShade,
+          isLight: i % 14 === 0,
+          lightCol: [color(250, 204, 21), color(248, 113, 113), color(56, 189, 248), color(244, 114, 182)][i % 4]
+        });
+      }
+    }
+
+    function buildSnowflakes() {
+      snowflakes = [];
+      for (let i = 0; i < 90; i++) {
+        snowflakes.push({
+          x: random(-320, 320),
+          y: random(-260, 260),
+          z: random(-320, 320),
+          r: random(1.8, 4.2),
+          speed: random(0.5, 1.4),
+          drift: random(0, TWO_PI)
+        });
+      }
+    }
+
+    function draw() {
+      clear();
+
+      // 一鍵重置視角
+      if (window.APP_STATE && window.APP_STATE.resetViewFlag) {
+        camYaw = 0;
+        camPitch = -0.12;
+        camDist = windowWidth < 640 ? max(width, height) * 1.25 : max(width, height) * 0.62;
+        window.APP_STATE.resetViewFlag = false;
+      }
+
+      // 拖曳時不自動旋轉，放開後緩慢自轉
+      if (!isDragging) {
+        camYaw += 0.0045;
+      }
+
+      // 計算相機位置與觀察中心
+      const cx = sin(camYaw) * cos(camPitch) * camDist;
+      const cy = sin(camPitch) * camDist;
+      const cz = cos(camYaw) * cos(camPitch) * camDist;
+      const lookY = windowWidth < 640 ? -35 : -10;
+      camera(cx, cy, cz, 0, lookY, 0, 0, 1, 0);
+
+      // 環境光與方向光
+      ambientLight(150, 165, 190);
+      directionalLight(255, 245, 220, 0.4, 0.7, -0.6);
+      pointLight(255, 215, 120, 0, -145, 0);
+
+      // 繪製雪花
+      drawSnow();
+
+      // 繪製樹幹
+      push();
+      translate(0, 158, 0);
+      noStroke();
+      fill(92, 58, 33);
+      cylinder(22, 42, 16);
+      pop();
+
+      // 繪製聖誕樹葉片與小燈泡
+      for (let i = 0; i < foliagePoints.length; i++) {
+        const pt = foliagePoints[i];
+        push();
+        translate(pt.x, pt.y, pt.z);
+        noStroke();
+        if (pt.isLight) {
+          const pulse = 0.75 + 0.25 * sin(frameCount * 0.08 + i);
+          emissiveMaterial(red(pt.lightCol) * pulse, green(pt.lightCol) * pulse, blue(pt.lightCol) * pulse);
+          sphere(pt.size * 0.55, 10, 10);
+        } else {
+          fill(pt.col);
+          sphere(pt.size, 8, 8);
+        }
+        pop();
+      }
+
+      // 繪製樹頂發光星星
+      drawTopStar(0, -142, 0);
+
+      // 繪製每位同事的願望掛飾球
+      const wishes = (window.APP_STATE && window.APP_STATE.wishes) || [];
+      for (let i = 0; i < wishes.length; i++) {
+        const w = wishes[i];
+        const bob = sin(frameCount * 0.04 + i * 1.1) * 3;
+        push();
+        translate(w.x, w.y + bob, w.z);
+        noStroke();
+        const c = color(w.color || "#facc15");
+        emissiveMaterial(red(c) * 0.55, green(c) * 0.55, blue(c) * 0.55);
+        fill(c);
+        sphere(8.5, 14, 14);
+        pop();
+      }
+    }
+
+    function drawTopStar(x, y, z) {
+      push();
+      translate(x, y, z);
+      rotateY(frameCount * 0.025);
+      noStroke();
+      emissiveMaterial(255, 210, 60);
+      fill(255, 223, 80);
+
+      // 交錯雙三角錐構成立體星星感
+      cone(18, 34, 5);
+      rotateX(PI);
+      cone(14, 24, 5);
+      pop();
+    }
+
+    function drawSnow() {
+      noStroke();
+      fill(255, 255, 255, 190);
+      for (let i = 0; i < snowflakes.length; i++) {
+        const s = snowflakes[i];
+        s.y += s.speed;
+        s.x += sin(frameCount * 0.02 + s.drift) * 0.45;
+        if (s.y > 240) {
+          s.y = -240;
+          s.x = random(-320, 320);
+        }
+        push();
+        translate(s.x, s.y, s.z);
+        sphere(s.r, 6, 6);
+        pop();
+      }
+    }
+
+    function pointerPressed() {
+      if (mouseY < 0 || mouseY > height) return;
+      // 避免在開啟 Modal 時拖曳旋轉
+      const wishOpen = !document.getElementById("wish-modal").classList.contains("hidden");
+      const wallOpen = !document.getElementById("wall-modal").classList.contains("hidden");
+      if (wishOpen || wallOpen) return;
+
+      isDragging = true;
+      prevPointerX = mouseX;
+      prevPointerY = mouseY;
+    }
+
+    function pointerDragged() {
+      if (!isDragging) return;
+      const dx = mouseX - prevPointerX;
+      const dy = mouseY - prevPointerY;
+      camYaw += dx * 0.01;
+      camPitch = constrain(camPitch + dy * 0.008, -0.65, 0.45);
+      prevPointerX = mouseX;
+      prevPointerY = mouseY;
+    }
+
+    function pointerReleased() {
+      isDragging = false;
+    }
+
+    function mouseWheel(event) {
+      const wishOpen = !document.getElementById("wish-modal").classList.contains("hidden");
+      const wallOpen = !document.getElementById("wall-modal").classList.contains("hidden");
+      if (wishOpen || wallOpen) return;
+
+      camDist = constrain(camDist + event.delta * 0.35, 220, 950);
+    }
+
+    function mousePressed() { pointerPressed(); }
+    function mouseDragged() { pointerDragged(); }
+    function mouseReleased() { pointerReleased(); }
+    function touchStarted() { pointerPressed(); }
+    function touchMoved() { pointerDragged(); }
+    function touchEnded() { pointerReleased(); }
+  </script>
+</body>
+</html>
