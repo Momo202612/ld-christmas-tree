@@ -124,7 +124,7 @@
       </h1>
       <p class="text-xs sm:text-sm text-slate-200/90 mt-0.5">
         已掛上 <span id="wish-count" class="font-bold text-amber-300">1</span> 個願望
-        <span id="sync-badge" class="ml-1.5 inline-block w-2 h-2 rounded-full bg-emerald-400 align-middle" title="即時同步中"></span>
+        <span id="sync-badge" class="ml-1.5 inline-block w-2 h-2 rounded-full bg-amber-400 align-middle" title="連線中"></span>
       </p>
     </div>
 
@@ -300,8 +300,7 @@
     import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
     import {
       getAuth,
-      signInAnonymously,
-      signInWithCustomToken
+      signInAnonymously
     } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
     import {
       getFirestore,
@@ -309,6 +308,17 @@
       addDoc,
       onSnapshot
     } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
+
+    // --- 你的 Firebase 專案設定 ---
+    const firebaseConfig = {
+      apiKey: "AIzaSyBFfVMOZ23aic9t_CHX_itC1QqKSlofIOI",
+      authDomain: "ld-christmas-tree.firebaseapp.com",
+      projectId: "ld-christmas-tree",
+      storageBucket: "ld-christmas-tree.firebasestorage.app",
+      messagingSenderId: "435592185404",
+      appId: "1:435592185404:web:4135874efdbf58c196e539",
+      measurementId: "G-ZE10NLLKV9"
+    };
 
     // --- 吊飾配色定義 ---
     const COLOR_MAP = {
@@ -333,6 +343,7 @@
 
     // --- DOM 元素 ---
     const wishCountEl = document.getElementById('wish-count');
+    const syncBadgeEl = document.getElementById('sync-badge');
     const wishListEl = document.getElementById('wish-list');
     const wishModal = document.getElementById('wish-modal');
     const openWishModalBtn = document.getElementById('open-wish-modal-btn');
@@ -362,7 +373,20 @@
     let db = null;
     let auth = null;
     let user = null;
-    let appId = typeof __app_id !== 'undefined' ? __app_id : 'default-app-id';
+
+    function setSyncStatus(status) {
+      if (!syncBadgeEl) return;
+      if (status === 'live') {
+        syncBadgeEl.className = 'ml-1.5 inline-block w-2 h-2 rounded-full bg-emerald-400 align-middle';
+        syncBadgeEl.title = '即時同步中';
+      } else if (status === 'offline') {
+        syncBadgeEl.className = 'ml-1.5 inline-block w-2 h-2 rounded-full bg-rose-400 align-middle';
+        syncBadgeEl.title = '尚未完成資料庫連線';
+      } else {
+        syncBadgeEl.className = 'ml-1.5 inline-block w-2 h-2 rounded-full bg-amber-400 align-middle';
+        syncBadgeEl.title = '連線中';
+      }
+    }
 
     // --- 工具函式：Toast 提示 ---
     function showToast(text) {
@@ -495,31 +519,22 @@
       showToast('已重置視角');
     });
 
-    // --- 初始化 Firebase 即時同步 ---
+    // --- 初始化 Firebase 與 Firestore 即時監聽 ---
     async function initFirebase() {
       try {
-        if (typeof __firebase_config === 'undefined') {
-          renderWishes();
-          return;
-        }
-        const firebaseConfig = JSON.parse(__firebase_config);
         const app = initializeApp(firebaseConfig);
         db = getFirestore(app);
         auth = getAuth(app);
 
-        // 先驗證身分再讀取資料
-        if (typeof __initial_auth_token !== 'undefined' && __initial_auth_token) {
-          const cred = await signInWithCustomToken(auth, __initial_auth_token);
-          user = cred.user;
-        } else {
+        // 若 Firebase Console 有開啟匿名登入則嘗試登入；若未開啟仍可嘗試直接連線 Firestore
+        try {
           const cred = await signInAnonymously(auth);
           user = cred.user;
+        } catch (authErr) {
+          console.warn('匿名登入未啟用，改以公開規則連線 Firestore:', authErr);
         }
 
-        if (!user) return;
-
-        // 監聽公共願望集合（嚴格遵守路徑規則且不使用複雜查詢）
-        const wishesCol = collection(db, 'artifacts', appId, 'public', 'data', 'wishes');
+        const wishesCol = collection(db, 'wishes');
         onSnapshot(
           wishesCol,
           (snapshot) => {
@@ -536,16 +551,18 @@
                 });
               }
             });
-            // 結合內建範例願望與雲端願望
             window.APP_STATE.wishes = [...DEFAULT_WISHES, ...remoteWishes];
+            setSyncStatus('live');
             renderWishes();
           },
           (error) => {
             console.error('願望同步失敗:', error);
+            setSyncStatus('offline');
           }
         );
       } catch (err) {
-        console.error('Firebase 初始化失敗，切換為本機預覽模式:', err);
+        console.error('Firebase 初始化失敗:', err);
+        setSyncStatus('offline');
         renderWishes();
       }
     }
@@ -568,12 +585,11 @@
       };
 
       try {
-        if (db && user) {
-          const wishesCol = collection(db, 'artifacts', appId, 'public', 'data', 'wishes');
+        if (db) {
+          const wishesCol = collection(db, 'wishes');
           const docRef = await addDoc(wishesCol, newWish);
           highlightWish({ id: docRef.id, ...newWish });
         } else {
-          // 離線預覽模式也能立即看到吊飾掛上樹
           const localWish = { id: 'local-' + Date.now(), ...newWish };
           window.APP_STATE.wishes.push(localWish);
           highlightWish(localWish);
@@ -587,7 +603,7 @@
         showToast('✨ 你的願望已掛上聖誕樹！');
       } catch (err) {
         console.error('新增願望失敗:', err);
-        showToast('送出時發生問題，請稍後再試');
+        showToast('送出時發生問題，請確認 Firestore 是否已建立並設為測試模式');
       } finally {
         submitWishBtn.disabled = false;
         submitWishBtn.textContent = '掛上聖誕樹 ✨';
