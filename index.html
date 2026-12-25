@@ -336,6 +336,11 @@
 
       return {
         x: Math.cos(angle) * radius,
+        y: y,
+        z: Math.sin(angle) * radius
+      };
+    }
+
     // 啟動 Firestore 認證與即時監聽（即使匿名登入未啟用也容錯連線 Firestore）
     async function initRealtimeWishes() {
       setSyncStatus("connecting");
